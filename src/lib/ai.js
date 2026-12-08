@@ -1,10 +1,11 @@
+
 export async function callAI(prompt) {
-  // Check if API key is set
+  // Check if API key is configured
   if (!process.env.GROQ_API_KEY) {
     throw new Error("GROQ_API_KEY is not configured");
   }
 
-  // Create AbortController for timeout (30 seconds)
+  // Set 30-second timeout
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 30000);
 
@@ -18,40 +19,56 @@ export async function callAI(prompt) {
           Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
         },
         body: JSON.stringify({
-           model="openai/gpt-oss-20b",
-          messages: [{ role: "user", content: prompt }],
+          model: "openai/gpt-oss-20b",
+          messages: [
+            {
+              role: "user",
+              content: prompt,
+            },
+          ],
         }),
         signal: controller.signal,
       }
     );
 
-    clearTimeout(timeoutId);
-
     if (!res.ok) {
       const errorData = await res.json().catch(() => ({}));
+
       throw new Error(
-        `Groq API error: ${res.status} ${res.statusText}. ${errorData.error?.message || ""}`
+        `Groq API error: ${res.status} ${res.statusText}. ${
+          errorData.error?.message || ""
+        }`
       );
     }
 
     const data = await res.json();
-    
-    if (!data.choices || !data.choices[0] || !data.choices[0].message) {
+
+    if (!data.choices?.[0]?.message?.content) {
       throw new Error("Invalid response format from Groq API");
     }
 
     return data.choices[0].message.content;
+
   } catch (error) {
-    clearTimeout(timeoutId);
-    
     if (error.name === "AbortError") {
-      throw new Error("Request timeout: The API request took too long (30s limit)");
+      throw new Error(
+        "Request timeout: Groq API took longer than 30 seconds."
+      );
     }
-    
-    if (error.message.includes("fetch failed") || error.message.includes("SocketError")) {
-      throw new Error("Network error: Failed to connect to Groq API. Please check your internet connection and try again.");
+
+    if (
+      error.message?.includes("fetch failed") ||
+      error.message?.includes("SocketError")
+    ) {
+      throw new Error(
+        "Network error: Failed to connect to Groq API."
+      );
     }
-    
+
     throw error;
+
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
+
